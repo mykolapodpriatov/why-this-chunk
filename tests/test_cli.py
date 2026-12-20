@@ -701,6 +701,65 @@ def test_diagnose_from_sources_makes_chunk_size_evaluable(sources_file: Path) ->
     assert "chunk_size" not in payload["evidence"]["fix_unevaluable_axes"]
 
 
+def test_fix_exits_zero_when_one_knob_surfaces_the_chunk(tmp_path: Path) -> None:
+    """Raising top_k is the single change. Exit 0, and the report is still printed."""
+    corpus = tmp_path / "buried.jsonl"
+    lines = [{"id": "target", "text": "alpha beta gamma delta"}]
+    lines.extend({"id": f"d{i}", "text": "alpha beta gamma epsilon"} for i in range(4))
+    corpus.write_text("\n".join(json.dumps(line) for line in lines) + "\n", encoding="utf-8")
+    result = runner.invoke(
+        app,
+        [
+            "fix",
+            "alpha beta gamma",
+            "--expect",
+            "target",
+            "--corpus",
+            str(corpus),
+            "--mode",
+            "bm25",
+            "--k",
+            "1",
+            "--format",
+            "json",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert payload["best"]["param"] == "top_k"
+
+
+def test_fix_exits_two_when_no_one_axis_change(tmp_path: Path) -> None:
+    """The expected chunk is already rank 0, so no knob is proposed. Exit 2."""
+    corpus = tmp_path / "already.jsonl"
+    lines = [{"id": "target", "text": "unique salient distinctive marker phrase"}]
+    lines.extend(
+        {"id": f"d{i}", "text": f"ordinary background filler document number {i}"} for i in range(5)
+    )
+    corpus.write_text("\n".join(json.dumps(line) for line in lines) + "\n", encoding="utf-8")
+    result = runner.invoke(
+        app,
+        [
+            "fix",
+            "unique salient distinctive marker",
+            "--expect",
+            "target",
+            "--corpus",
+            str(corpus),
+            "--mode",
+            "bm25",
+            "--k",
+            "1",
+            "--format",
+            "json",
+        ],
+    )
+    assert result.exit_code == 2, result.output
+    payload = json.loads(result.output)
+    assert payload["best"] is None
+    assert payload["all_fixes"] == []
+
+
 def test_fix_from_sources_finds_chunk_size_fix(sources_file: Path) -> None:
     result = runner.invoke(
         app,

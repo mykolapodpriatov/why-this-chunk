@@ -736,7 +736,12 @@ def fix(
         False, "--json", hidden=True, help="Deprecated alias for --format json."
     ),
 ) -> None:
-    """Report the cheapest config change (or all of them with --all)."""
+    """Report the cheapest config change (or all of them with --all).
+
+    Exits 0 when a one-axis change is found (``result.best``). Exits 2 when
+    none is, including when only a two-axis plan exists. The report is printed
+    either way. Usage errors also exit 2, before any report.
+    """
     fmt = _resolve_format(output_format, as_json)
     loaded, chunker = _resolve_corpus(corpus, from_sources, chunk_size, overlap)
     expect = _resolve_expect(loaded, expect)
@@ -771,12 +776,14 @@ def fix(
         payload = fixes_to_dict(result)
         payload["backend"] = _backend_of(retriever)
         _console.print_json(json_module.dumps(payload))
-        return
-    _print_backend(fmt, retriever)
-    if fmt is OutputFormat.MD:
-        sys.stdout.write(fixes_to_markdown(result, show_all=show_all))
-        return
-    render_fixes(result, _console, show_all=show_all)
+    else:
+        _print_backend(fmt, retriever)
+        if fmt is OutputFormat.MD:
+            sys.stdout.write(fixes_to_markdown(result, show_all=show_all))
+        else:
+            render_fixes(result, _console, show_all=show_all)
+    # best is the cheapest one-axis fix. A pair-only plan leaves it empty.
+    raise typer.Exit(code=0 if result.best is not None else 2)
 
 
 @app.command()
