@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import uuid
 
-import numpy as np
 import pytest
 
 pytest.importorskip("qdrant_client")
@@ -38,11 +37,11 @@ def _upsert(
         collection_name=name,
         vectors_config=models.VectorParams(size=embedder.dim, distance=distance),
     )
-    vectors = (
-        embedder.encode([chunk.text for chunk in chunks])
-        if chunks
-        else np.zeros((0, embedder.dim), dtype=np.float32)
-    )
+    # Current qdrant-client rejects an empty point list ("Empty update request").
+    # An empty collection is created above and left empty.
+    if not chunks:
+        return client, name
+    vectors = embedder.encode([chunk.text for chunk in chunks])
     client.upsert(
         collection_name=name,
         points=[
